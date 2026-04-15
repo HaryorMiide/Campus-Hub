@@ -1,0 +1,150 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Campus Incident Dashboard - Minimal USW Theme */
+
+@layer base {
+  :root {
+    /* Core colors - minimal white theme */
+    --background: 0 0% 100%;
+    --foreground: 220 13% 10%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 13% 10%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 13% 10%;
+
+    /* USW Red as primary */
+    --primary: 350 85% 40%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 13% 10%;
+
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+
+    --accent: 220 14% 96%;
+    --accent-foreground: 220 13% 10%;
+
+    /* USW brand tokens */
+    --usw-red: 350 85% 40%;
+    --usw-gray: 220 9% 91%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 76% 36%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 220 13% 10%;
+
+    /* Borders & inputs - light grey */
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 350 85% 40%;
+
+    --radius: 0.5rem;
+
+    /* Shadows - subtle */
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    --shadow-md:
+      0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    --shadow-lg:
+      0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+
+    /* Sidebar - white with subtle borders */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 220 13% 10%;
+    --sidebar-primary: 350 85% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 96%;
+    --sidebar-accent-foreground: 220 13% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 350 85% 40%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: "Inter", system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  /* Clean card style */
+  .clean-card {
+    @apply rounded-lg border border-border bg-card shadow-sm;
+  }
+
+  /* Status badges - muted colors */
+  .status-pending {
+    @apply bg-amber-50 text-amber-700 border-amber-200;
+  }
+
+  .status-in-progress {
+    @apply bg-blue-50 text-blue-700 border-blue-200;
+  }
+
+  .status-resolved {
+    @apply bg-green-50 text-green-700 border-green-200;
+  }
+
+  .status-closed {
+    @apply bg-gray-100 text-gray-600 border-gray-200;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Simple loading animation */
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin 1s linear infinite;
+}
+
+/* Scrollbar styling - subtle */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(220, 14%, 96%);
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(220, 13%, 80%);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(350, 85%, 40%);
+}

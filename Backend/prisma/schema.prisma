@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  SUPERVISOR
+  TECHNICIAN
+}
+
+enum IncidentStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+}
+
+model User {
+  id           String  @id @default(uuid())
+  name         String
+  email        String  @unique
+  passwordHash String?
+  role         Role    @default(STUDENT)
+
+  studentId String? @unique
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  isActive            Boolean   @default(true)
+  mustSetPassword     Boolean   @default(false)
+  staffAccessCodeHash String?
+  accessCodeExpiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  incidentsReported    Incident[]              @relation("ReportedIncidents")
+  incidentsAssigned    Incident[]              @relation("AssignedIncidents")
+  statusChanges        IncidentStatusHistory[]
+  maintenancesAssigned Maintenance[]           @relation("AssignedMaintenances")
+  notifications        Notification[]          @relation("UserNotifications")
+}
+
+model Department {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  notificationEmail String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  users            User[]
+  routedCategories Category[]
+  routedIncidents  Incident[]    @relation("RoutedDepartmentIncidents")
+  maintenances     Maintenance[]
+}
+
+model Category {
+  id                 String      @id @default(uuid())
+  name               String      @unique
+  mappedDepartmentId String?
+  mappedDepartment   Department? @relation(fields: [mappedDepartmentId], references: [id])
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  incidents Incident[]
+}
+
+model Building {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  code        String?  @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  incidents    Incident[]
+  maintenances Maintenance[]
+}
+
+model Incident {
+  id             String @id @default(uuid())
+  title          String
+  description    String
+  locationDetail String
+
+  customCategoryName String?
+
+  status IncidentStatus @default(PENDING)
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  buildingId String
+  building   Building @relation(fields: [buildingId], references: [id])
+
+  routedDepartmentId String?
+  routedDepartment   Department? @relation("RoutedDepartmentIncidents", fields: [routedDepartmentId], references: [id])
+
+  reportedById String
+  reportedBy   User   @relation("ReportedIncidents", fields: [reportedById], references: [id])
+
+  assignedToId String?
+  assignedTo   User?   @relation("AssignedIncidents", fields: [assignedToId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  statusHistory    IncidentStatusHistory[]
+  media            IncidentMedia[]
+  maintenanceTasks Maintenance[]
+}
+
+model IncidentStatusHistory {
+  id     String         @id @default(uuid())
+  status IncidentStatus
+  note   String?
+
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id])
+
+  changedById String
+  changedBy   User   @relation(fields: [changedById], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model IncidentMedia {
+  id        String    @id @default(uuid())
+  type      MediaType
+  url       String
+  fileName  String?
+  fileSize  Int?
+  mimeType  String?
+  createdAt DateTime  @default(now())
+
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id])
+}
+
+model Maintenance {
+  id          String  @id @default(uuid())
+  title       String
+  description String?
+
+  type     String?
+  priority MaintenancePriority
+  status   MaintenanceStatus   @default(SCHEDULED)
+  progress Int                 @default(0)
+
+  buildingId     String
+  locationDetail String?
+
+  departmentId String
+  assignedToId String?
+
+  incidentId String?
+
+  scheduledDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  building   Building   @relation(fields: [buildingId], references: [id])
+  department Department @relation(fields: [departmentId], references: [id])
+  assignedTo User?      @relation("AssignedMaintenances", fields: [assignedToId], references: [id])
+  incident   Incident?  @relation(fields: [incidentId], references: [id])
+}
+
+model Notification {
+  id          String @id @default(uuid())
+  recipientId String
+  recipient   User   @relation("UserNotifications", fields: [recipientId], references: [id])
+
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  read      Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
