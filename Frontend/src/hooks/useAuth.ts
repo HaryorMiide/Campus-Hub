@@ -1,104 +1,82 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
-import type { User, LoginRequest, RegisterRequest } from "@/types";
+import type {
+  LoginRequest,
+  RegisterRequest,
+  User,
+  VerifyStaffAccessCodeResponse,
+} from "@/types";
 
-function extractAuthPayload(payload: any): { user: User; token?: string } {
-  const directUser = payload?.user;
-  const directToken = payload?.token;
+type AuthResponsePayload =
+  | {
+      user?: User;
+      token?: string;
+      data?: {
+        user?: User;
+        token?: string;
+        onboardingToken?: string;
+      };
+    }
+  | undefined;
 
-  const data1 = payload?.data;
-  const data1User = data1?.user;
-  const data1Token = data1?.token;
+type VerifyStaffAccessCodeInput =
+  | {
+      token: string;
+      email?: never;
+      accessCode?: never;
+    }
+  | {
+      email: string;
+      accessCode: string;
+      token?: never;
+    };
 
-  const data2 = payload?.data?.data;
-  const data2User = data2?.user;
-  const data2Token = data2?.token;
+function extractUserFromAuthResponse(payload: AuthResponsePayload): {
+  user: User;
+  token?: string;
+} {
+  const rootUser = payload?.user;
+  const rootToken = payload?.token;
 
-  const user = directUser || data1User || data2User;
-  const token = directToken || data1Token || data2Token;
+  const nestedUser = payload?.data?.user;
+  const nestedToken = payload?.data?.token;
+
+  const user = rootUser || nestedUser;
+  const token = rootToken || nestedToken;
 
   if (!user) {
-    throw new Error("Invalid auth response from server");
+    throw new Error("Invalid authentication response");
   }
 
   return { user, token };
 }
 
-function extractOnboardingPayload(payload: any): {
-  onboardingToken: string;
-  user: User;
-} {
+function extractVerifyResponse(payload: any): VerifyStaffAccessCodeResponse {
   const data = payload?.data ?? payload;
-  const onboardingToken = data?.onboardingToken;
-  const user = data?.user;
 
-  if (!onboardingToken || !user) {
-    throw new Error("Invalid onboarding response from server");
+  if (!data?.onboardingToken || !data?.user) {
+    throw new Error("Invalid onboarding verification response");
   }
 
-  return { onboardingToken, user };
-}
-
-export function useMe() {
-  return useQuery<User>({
-    queryKey: ["me"],
-    queryFn: async () => {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("Not authenticated");
-      }
-
-      const payload = await api.get<any>("/auth/me");
-      const { user } = extractAuthPayload(payload);
-      return user;
-    },
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
-export function useUpdateMe() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (data: { fullName: string }) => {
-      const payload = await api.patch<any>("/users/me", data);
-      const user =
-        payload?.user ?? payload?.data?.user ?? payload?.data ?? payload;
-
-      if (!user) {
-        throw new Error("Invalid profile update response");
-      }
-
-      return user as User;
-    },
-    onSuccess: (user) => {
-      queryClient.setQueryData(["me"], user);
-    },
-  });
-}
-
-export function useChangePassword() {
-  return useMutation({
-    mutationFn: async (data: {
-      currentPassword: string;
-      newPassword: string;
-    }) => {
-      return api.patch<any>("/users/me/password", data);
-    },
-  });
+  return {
+    onboardingToken: data.onboardingToken,
+    user: data.user,
+  };
 }
 
 export function useLogin() {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: LoginRequest) => {
-      const payload = await api.post<any>("/auth/login", data);
-      const { user, token } = extractAuthPayload(payload);
+    mutationFn: async (credentials: LoginRequest) => {
+      const payload = await api.post<AuthResponsePayload>(
+        "/auth/login",
+        credentials,
+      );
+
+      const { user, token } = extractUserFromAuthResponse(payload);
 
       if (token) {
         localStorage.setItem("token", token);
@@ -124,11 +102,16 @@ export function useLogin() {
 
 export function useRegister() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (data: RegisterRequest) => {
-      const payload = await api.post<any>("/auth/register", data);
-      const { user, token } = extractAuthPayload(payload);
+      const payload = await api.post<AuthResponsePayload>(
+        "/auth/register",
+        data,
+      );
+
+      const { user, token } = extractUserFromAuthResponse(payload);
 
       if (token) {
         localStorage.setItem("token", token);
@@ -136,7 +119,36 @@ export function useRegister() {
 
       return user;
     },
+    onSuccess: (user) => {
+      queryClient.setQueryData(["me"], user);
+      navigate("/student/my-incidents");
+    },
+  });
+}
+
+export function useMe() {
+  return useQuery<User>({
+    queryKey: ["me"],
+    queryFn: async () => {
+      const payload = await api.get<AuthResponsePayload>("/auth/me");
+      const { user } = extractUserFromAuthResponse(payload);
+      return user;
+    },
+    retry: false,
+  });
+}
+
+export function useLogout() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      localStorage.removeItem("token");
+      return true;
+    },
     onSuccess: () => {
+      queryClient.clear();
       navigate("/login");
     },
   });
@@ -144,24 +156,30 @@ export function useRegister() {
 
 export function useVerifyStaffAccessCode() {
   return useMutation({
-    mutationFn: async (data: { token: string }) => {
-      const payload = await api.post<any>("/staff/onboarding/verify", data);
-      return extractOnboardingPayload(payload);
+    mutationFn: async (
+      payload: VerifyStaffAccessCodeInput,
+    ): Promise<VerifyStaffAccessCodeResponse> => {
+      const response = await api.post<any>("/staff/onboarding/verify", payload);
+      return extractVerifyResponse(response);
     },
   });
 }
 
 export function useSetStaffPassword() {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: { onboardingToken: string; password: string }) => {
-      const payload = await api.post<any>(
+    mutationFn: async (payload: {
+      onboardingToken: string;
+      password: string;
+    }) => {
+      const response = await api.post<AuthResponsePayload>(
         "/staff/onboarding/set-password",
-        data,
+        payload,
       );
-      const { user, token } = extractAuthPayload(payload);
+
+      const { user, token } = extractUserFromAuthResponse(response);
 
       if (token) {
         localStorage.setItem("token", token);
@@ -185,51 +203,34 @@ export function useSetStaffPassword() {
   });
 }
 
-export function useLogout() {
+export function useUpdateMe() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
 
   return useMutation({
-    mutationFn: async () => {
-      localStorage.removeItem("token");
-      return true;
+    mutationFn: async (payload: { fullName: string }) => {
+      const response = await api.patch<any>("/users/me", payload);
+      const data = response?.data ?? response;
+
+      if (!data?.id) {
+        throw new Error("Invalid profile update response");
+      }
+
+      return data as User;
     },
-    onSuccess: () => {
-      queryClient.clear();
-      navigate("/login");
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(["me"], updatedUser);
     },
   });
 }
 
-export function useAuthRedirect() {
-  const { data: user, isLoading, error } = useMe();
-  const navigate = useNavigate();
-
-  const redirectToLogin = () => {
-    navigate("/login");
-  };
-
-  const redirectToDashboard = () => {
-    if (user?.role === "ADMIN") {
-      navigate("/admin/dashboard");
-    } else if (user?.role === "SUPERVISOR") {
-      navigate("/supervisor/dashboard");
-    } else if (user?.role === "TECHNICIAN") {
-      navigate("/technician/dashboard");
-    } else {
-      navigate("/student/my-incidents");
-    }
-  };
-
-  return {
-    user,
-    isLoading,
-    isAuthenticated: !!user && !error,
-    isAdmin: user?.role === "ADMIN",
-    isSupervisor: user?.role === "SUPERVISOR",
-    isTechnician: user?.role === "TECHNICIAN",
-    isStudent: user?.role === "STUDENT",
-    redirectToLogin,
-    redirectToDashboard,
-  };
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async (payload: {
+      currentPassword: string;
+      newPassword: string;
+    }) => {
+      const response = await api.patch<any>("/users/me/password", payload);
+      return response?.data ?? response;
+    },
+  });
 }
